@@ -38,7 +38,9 @@ If the leaves have already expired, E6 stops and asks for `python3 scripts/host/
 
 ## Demo
 
-[`docs/demo/tour.cast`](docs/demo/tour.cast) is a terminal recording of `make tour` on a GPU host (86 s with idle time cut): Model A mTLS enrollment, plan approval, one short training on each hospital. Play it with `pip install asciinema && asciinema play docs/demo/tour.cast`. The plain-text output is in [`docs/demo/tour.txt`](docs/demo/tour.txt).
+![make tour: Model A mTLS enrollment, plan approval, one short training on each hospital](docs/demo/tour.gif)
+
+`make tour` on a GPU host (86 s of terminal output, played at 2x): Model A mTLS enrollment, plan approval, one short training on each hospital. The original recording is [`docs/demo/tour.cast`](docs/demo/tour.cast) (`pip install asciinema && asciinema play docs/demo/tour.cast`). The plain-text output is in [`docs/demo/tour.txt`](docs/demo/tour.txt).
 
 ## CI (GitHub Actions)
 
