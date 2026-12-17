@@ -1,0 +1,40 @@
+ARG FEDBIOMED_TAG=6.5.1
+FROM fedbiomed/researcher:${FEDBIOMED_TAG}
+
+ARG STEP_CLI_VERSION=0.31.0
+
+USER root
+
+# step CLI from the GitHub release, pinned by sha256 (BuildKit ADD --checksum).
+# The checksum is for 0.31.0; change both together.
+ADD --checksum=sha256:a7e13726efa8782f3d5459174dacf602ab3514b9431f2d42a6a75950b7685e5f \
+    https://github.com/smallstep/cli/releases/download/v${STEP_CLI_VERSION}/step_linux_${STEP_CLI_VERSION}_amd64.tar.gz \
+    /tmp/step.tar.gz
+RUN tar -xzf /tmp/step.tar.gz -C /tmp \
+ && install -m 0755 /tmp/step_${STEP_CLI_VERSION}/bin/step /usr/local/bin/step \
+ && rm -rf /tmp/step.tar.gz /tmp/step_${STEP_CLI_VERSION} \
+ && step version
+
+COPY scripts/ /opt/fedlab/scripts/
+COPY docker/start_with_renewal.py /usr/local/bin/start_with_renewal.py
+RUN find /opt/fedlab/scripts -type f -name '*.py' -exec chmod 0755 {} + \
+ && chmod 0755 /usr/local/bin/start_with_renewal.py \
+ && mkdir -p /opt/fedlab \
+ && chown -R 2101:2101 /opt/fedlab
+
+USER fedbiomed
+# Certificate paths for renew_loop / enroll — single source in image defaults;
+# Compose may override. Do not hard-code these again inside Python wrappers.
+ENV FEDLAB_ROLE=researcher \
+    FBM_COMPONENT=researcher \
+    FBM_PATH=/fbm-researcher \
+    FBM_RESEARCHER_COMPONENT_ROOT=/fbm-researcher \
+    CA_URL=https://ca.lab:9000 \
+    STEPPATH=/fbm-researcher/step \
+    CRT=/fbm-researcher/pki/me.crt \
+    KEY=/fbm-researcher/pki/me.key \
+    HOOK=/opt/fedlab/scripts/20_background/renew_hook.py \
+    FEDLAB_CONTACT_RENEW=1 \
+    FEDLAB_DISABLE_RENEW_DAEMON=1 \
+    CERT_INGEST_PORT=50052
+CMD ["/usr/local/bin/start_with_renewal.py"]

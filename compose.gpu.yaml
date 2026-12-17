@@ -1,0 +1,23 @@
+# GPU overlay: docker compose -f compose.yaml -f compose.gpu.yaml ...
+# Added automatically by scripts/host/_lib.py when nvidia-smi works and Docker
+# has the nvidia runtime (override with FEDLAB_GPU=0 or FEDLAB_GPU=1).
+x-gpu-env: &gpu-env
+  NVIDIA_VISIBLE_DEVICES: all
+  NVIDIA_DRIVER_CAPABILITIES: compute,utility
+
+services:
+  researcher:
+    gpus: all
+    environment:
+      <<: *gpu-env
+  hospital-a:
+    gpus: all
+    environment:
+      <<: *gpu-env
+      # Node offers GPU on every start (image entrypoint passes these to node start)
+      FBM_NODE_START_OPTIONS: "--gpu-only --gpu-num 0"
+  hospital-b:
+    gpus: all
+    environment:
+      <<: *gpu-env
+      FBM_NODE_START_OPTIONS: "--gpu-only --gpu-num 0"

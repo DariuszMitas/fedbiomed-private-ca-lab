@@ -1,0 +1,66 @@
+# CI for the fedlab_cu lab. Runs on GitHub-hosted Linux runners (no GPU),
+# on every push to any branch, or by hand from the Actions tab.
+# The full Fed-BioMed smoke (21 min on GPU, ~19 GB images) stays on a lab
+# host: python3 scripts/host/run_all_smoke.py (see README).
+name: CI
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint and compose files
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Ruff (syntax errors, undefined names, unused imports)
+        run: |
+          pip install ruff==0.17.6
+          ruff check .
+      - name: Compose files are valid (CPU and GPU variants)
+        run: |
+          docker compose -f compose.yaml config -q
+          docker compose -f compose.yaml -f compose.gpu.yaml config -q
+
+  unit:
+    name: Unit tests (port 50052 checks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r tests/requirements.txt
+      - run: python -m pytest -v tests
+
+  pki:
+    name: PKI smoke (step-ca enroll, renew, expiry)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - run: bash scripts/ci/pki_smoke.sh
+
+  secrets:
+    name: Secret scan (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: gitleaks
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.28.0/gitleaks_8.28.0_linux_x64.tar.gz | tar -xz gitleaks
+          ./gitleaks detect --source . --no-git --redact -v

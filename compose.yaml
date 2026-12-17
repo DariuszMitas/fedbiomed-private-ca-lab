@@ -1,0 +1,180 @@
+name: fedlab_cu
+
+# GPU settings live in compose.gpu.yaml. scripts/host/start_lab.py adds that
+# file when an NVIDIA GPU and the nvidia Docker runtime are present.
+
+services:
+  ca:
+    image: smallstep/step-ca:${STEP_CA_IMAGE_TAG:-0.30.2}
+    container_name: fedlab_cu-ca
+    labels:
+      lab: fedbiomed-ca
+    # Default image entrypoint (/entrypoint.sh). On an empty volume it runs
+    # `step ca init` from the DOCKER_STEPCA_INIT_* values below; on an existing
+    # volume they are ignored. The password comes from ./secrets/password, which
+    # scripts/host/start_lab.py generates on first start (gitignored).
+    environment:
+      DOCKER_STEPCA_INIT_NAME: fedlab-ca
+      DOCKER_STEPCA_INIT_DNS_NAMES: ca.lab,localhost
+      DOCKER_STEPCA_INIT_PROVISIONER_NAME: admin
+      DOCKER_STEPCA_INIT_PASSWORD_FILE: /run/secrets/ca_password
+    volumes:
+      - fedlab_cu-ca:/home/step
+      - ./secrets/password:/run/secrets/ca_password:ro
+    networks:
+      fedlab_cu-net:
+        aliases: [ca.lab]
+    cpus: 0.50
+    mem_limit: 512m
+    restart: unless-stopped
+
+  researcher:
+    image: fedlab_cu/researcher:${FEDBIOMED_TAG:-6.5.1}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.researcher
+      args:
+        FEDBIOMED_TAG: ${FEDBIOMED_TAG:-6.5.1}
+        STEP_CLI_VERSION: ${STEP_CLI_VERSION:-0.31.0}
+    container_name: fedlab_cu-researcher
+    labels:
+      lab: fedbiomed-ca
+    environment:
+      FEDLAB_ROLE: researcher
+      FBM_COMPONENT: researcher
+      FBM_PATH: /fbm-researcher
+      FBM_RESEARCHER_COMPONENT_ROOT: /fbm-researcher
+      FBM_SERVER_HOST: "0.0.0.0"
+      FBM_SERVER_PORT: "50051"
+      CA_URL: https://ca.lab:9000
+      STEPPATH: /fbm-researcher/step
+      CRT: /fbm-researcher/pki/me.crt
+      KEY: /fbm-researcher/pki/me.key
+      HOOK: /opt/fedlab/scripts/20_background/renew_hook.py
+      FEDLAB_CONTACT_RENEW: "1"
+      FEDLAB_DISABLE_RENEW_DAEMON: "1"
+      CERT_INGEST_PORT: "50052"
+      # Lab-only management port (HTTPS mTLS with same leaf as gRPC). Not published.
+      PEER_CERT_URLS: "https://hospital-a.lab:50052/v1/peer-cert,https://hospital-b.lab:50052/v1/peer-cert"
+    volumes:
+      - fedlab_cu-researcher:/fbm-researcher
+    ports:
+      # Jupyter (researcher UI); gRPC 50051 stays internal only
+      - "127.0.0.1:18484:8888"
+    networks:
+      fedlab_cu-net:
+        aliases: [researcher.lab]
+    cpus: 2.0
+    mem_limit: 4g
+    restart: unless-stopped
+
+  hospital-a:
+    image: fedlab_cu/node:${FEDBIOMED_TAG:-6.5.1}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+      args:
+        FEDBIOMED_TAG: ${FEDBIOMED_TAG:-6.5.1}
+        STEP_CLI_VERSION: ${STEP_CLI_VERSION:-0.31.0}
+    container_name: fedlab_cu-hospital-a
+    labels:
+      lab: fedbiomed-ca
+    environment:
+      FEDLAB_ROLE: node
+      FBM_COMPONENT: node
+      FBM_PATH: /fbm-node
+      FBM_RESEARCHER_IP: researcher.lab
+      FBM_RESEARCHER_PORT: "50051"
+      CA_URL: https://ca.lab:9000
+      STEPPATH: /fbm-node/step
+      CRT: /fbm-node/pki/me.crt
+      KEY: /fbm-node/pki/me.key
+      HOOK: /opt/fedlab/scripts/20_background/renew_hook.py
+      FEDLAB_CONTACT_RENEW: "1"
+      FEDLAB_DISABLE_RENEW_DAEMON: "1"
+      CERT_INGEST_PORT: "50052"
+      PEER_CERT_URLS: "https://researcher.lab:50052/v1/peer-cert"
+      # Match official Docker image security defaults; Compose is source of truth
+      FBM_SECURITY_TRAINING_PLAN_APPROVAL: "True"
+      FBM_SECURITY_ALLOW_DEFAULT_TRAINING_PLANS: "False"
+    volumes:
+      - fedlab_cu-hospital-a:/fbm-node
+    ports:
+      # Node GUI
+      - "127.0.0.1:18485:8484"
+    networks:
+      fedlab_cu-net:
+        aliases: [hospital-a.lab]
+    cpus: 1.5
+    mem_limit: 3g
+    restart: unless-stopped
+    depends_on:
+      - researcher
+
+  hospital-b:
+    image: fedlab_cu/node:${FEDBIOMED_TAG:-6.5.1}
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.node
+      args:
+        FEDBIOMED_TAG: ${FEDBIOMED_TAG:-6.5.1}
+        STEP_CLI_VERSION: ${STEP_CLI_VERSION:-0.31.0}
+    container_name: fedlab_cu-hospital-b
+    labels:
+      lab: fedbiomed-ca
+    environment:
+      FEDLAB_ROLE: node
+      FBM_COMPONENT: node
+      FBM_PATH: /fbm-node
+      FBM_RESEARCHER_IP: researcher.lab
+      FBM_RESEARCHER_PORT: "50051"
+      CA_URL: https://ca.lab:9000
+      STEPPATH: /fbm-node/step
+      CRT: /fbm-node/pki/me.crt
+      KEY: /fbm-node/pki/me.key
+      HOOK: /opt/fedlab/scripts/20_background/renew_hook.py
+      FEDLAB_CONTACT_RENEW: "1"
+      FEDLAB_DISABLE_RENEW_DAEMON: "1"
+      CERT_INGEST_PORT: "50052"
+      PEER_CERT_URLS: "https://researcher.lab:50052/v1/peer-cert"
+      FBM_SECURITY_TRAINING_PLAN_APPROVAL: "True"
+      FBM_SECURITY_ALLOW_DEFAULT_TRAINING_PLANS: "False"
+    volumes:
+      - fedlab_cu-hospital-b:/fbm-node
+    ports:
+      # Node GUI
+      - "127.0.0.1:18486:8484"
+    networks:
+      fedlab_cu-net:
+        aliases: [hospital-b.lab]
+    cpus: 1.5
+    mem_limit: 3g
+    restart: unless-stopped
+    depends_on:
+      - researcher
+
+networks:
+  fedlab_cu-net:
+    name: fedlab_cu-net
+    # Not internal:true — that blocked MNIST HTTPS downloads (DNS/egress).
+    # Host: Jupyter 18484, node GUIs 18485/18486 (loopback only). gRPC/CA not published.
+    labels:
+      lab: fedbiomed-ca
+
+volumes:
+  fedlab_cu-ca:
+    name: fedlab_cu-ca
+    labels:
+      lab: fedbiomed-ca
+  fedlab_cu-researcher:
+    name: fedlab_cu-researcher
+    labels:
+      lab: fedbiomed-ca
+  fedlab_cu-hospital-a:
+    name: fedlab_cu-hospital-a
+    labels:
+      lab: fedbiomed-ca
+  fedlab_cu-hospital-b:
+    name: fedlab_cu-hospital-b
+    labels:
+      lab: fedbiomed-ca

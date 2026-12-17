@@ -1,0 +1,16 @@
+.env
+secrets/
+oob/*
+!oob/.gitkeep
+backups/
+docker/vendor/
+*.key
+*.token
+*.pem
+!ca/**/*.example
+docs/reports/artifacts/
+**/pki/
+**/*.bak
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
